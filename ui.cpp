@@ -189,6 +189,7 @@ std::string render_table(const json& state, const std::deque<std::string>& log,
       if(status == "allin") status_text = paint("ALL-IN", YELLOW, color);
       else if(status == "folded") status_text = "folded";
       else if(status == "sitting_out") status_text = "next hand";
+      else if(status == "idle") status_text = "sits out";
       else if(status == "disconnected" && s.contains("reconnect_in") && s["reconnect_in"].is_number_integer()){
         // Dropped out mid-hand: the cards wait this long for them.
         status_text = paint("away " + std::to_string(s["reconnect_in"].get<int>()) + "s", YELLOW, color);
@@ -203,7 +204,8 @@ std::string render_table(const json& state, const std::deque<std::string>& log,
       std::string line = std::string(i == turn ? " >> " : "    ") + " " +
                          pad_right(who, 30) + pad_right(std::to_string(s.value("stack", 0)), 8) +
                          pad_right(bet > 0 ? std::to_string(bet) : "", 6) + pad_right(cards, 10) + status_text;
-      bool dim = status == "folded" || status == "disconnected" || status == "sitting_out" || status == "busted";
+      bool dim = status == "folded" || status == "disconnected" || status == "sitting_out" ||
+                 status == "idle" || status == "busted";
       if(i == turn) out << paint(line, BOLD, color) << "\n";
       else if(dim) out << paint(line, DIM, color) << "\n";
       else out << line << "\n";
@@ -261,6 +263,12 @@ std::string render_table(const json& state, const std::deque<std::string>& log,
     timer = " (" + std::to_string(state["turn_time_left"].get<int>()) + "s)";
   }
   bool solo = state.value("solo", false);
+  bool sitting_out = state.contains("seats") && you >= 0 && you < (int)state["seats"].size() &&
+                     state["seats"][you].value("idle", false);
+  if(sitting_out && !over){
+    out << paint("  You ran out of time twice, so you are sitting out. Type ", YELLOW, color)
+        << paint("back", BOLD, color) << paint(" to play again", YELLOW, color) << "\n";
+  }
   if(over){
     out << "  Type " << paint("new", BOLD, color) << " to start a new game, ? for help, q to quit\n";
   }
@@ -270,10 +278,15 @@ std::string render_table(const json& state, const std::deque<std::string>& log,
       for(const json& s : state["seats"]) ready += s.value("status", "") == "ready";
     }
     int host = get_int(state, "host", -1);
-    bool leads = host < 0 || host == you;
+    // A host who does not respond can be replaced by whoever deals.
+    bool host_idle = host >= 0 && host != you && state.value("host_idle", false);
+    bool leads = host < 0 || host == you || host_idle;
     bool busted = false;
     if(state.contains("seats") && you >= 0 && you < (int)state["seats"].size()){
       busted = state["seats"][you].value("stack", 0) == 0;
+    }
+    if(host_idle && !sitting_out){
+      out << "  " << seat_name(state, host) << ", the host, is not responding: whoever deals is the new host\n";
     }
     if(busted){
       out << "  You are out of chips: type " << paint("rebuy", BOLD, color) << " to buy in again\n";
@@ -344,6 +357,7 @@ std::string help_text(){
          "kick NAME = remove someone from the table, rebuy = buy in again when out of chips, "
          "say TEXT = talk to the table, mute NAME / unmute NAME = stop or allow someone's chat, "
          "close = close the table (dealing, bots, kick, mute and close are for the host), "
+         "back = play again after sitting out, "
          "end = end the game, new = new game (with other people at the table, everyone "
          "has to agree: yes / no), leave = get up from the table, q = quit (your seat is "
          "kept for a while)";
@@ -477,6 +491,14 @@ command_result parse_command(const std::string& line, const json& state){
   std::string stage = state.value("stage", "waiting");
   bool over = state.value("game_over", false);
 
+  // The host deals, looks after the bots and may send people away. When they do
+  // not respond, whoever does it instead becomes the host.
+  int host = get_int(state, "host", -1);
+  int you = get_int(state, "you", -1);
+  std::string only_host = host >= 0 && host != you
+                            ? "Only the host (" + seat_name(state, host) + ") can do that" : "";
+  std::string not_host = state.value("host_idle", false) ? "" : only_host;
+
   if(word == "bot" || word == "bots"){
     // bot, bot equity, bot 3, bot rules 2
     std::string style = "rl", next;
@@ -498,19 +520,13 @@ command_result parse_command(const std::string& line, const json& state){
       r.error = "Add 1 to 11 bots at a time";
       return r;
     }
-    int host = get_int(state, "host", -1);
-    if(host >= 0 && host != get_int(state, "you", -1)){
-      r.error = "Only the host (" + seat_name(state, host) + ") can do that";
+    if(!not_host.empty()){
+      r.error = not_host;
       return r;
     }
     r.message = {{"type", "add_bot"}, {"style", style}, {"count", count}};
     return r;
   }
-  // The host deals, looks after the bots and may send people away.
-  int host = get_int(state, "host", -1);
-  int you = get_int(state, "you", -1);
-  std::string not_host = host >= 0 && host != you
-                           ? "Only the host (" + seat_name(state, host) + ") can do that" : "";
   // The rest of the line, without the spaces around it.
   auto rest = [&in]{
     std::string text;
@@ -606,7 +622,7 @@ command_result parse_command(const std::string& line, const json& state){
   if(word == "close"){
     bool main = !state.contains("table") || !state["table"].is_object() || get_int(state["table"], "id", 1) == 1;
     if(main) r.error = "The main table stays open";
-    else if(!not_host.empty()) r.error = not_host;
+    else if(!only_host.empty()) r.error = only_host;
     else r.message = {{"type", "close_table"}};
     return r;
   }
@@ -631,6 +647,10 @@ command_result parse_command(const std::string& line, const json& state){
   }
   if(word == "leave"){
     r.message = {{"type", "leave"}};
+    return r;
+  }
+  if(word == "back"){
+    r.message = {{"type", "back"}};
     return r;
   }
 

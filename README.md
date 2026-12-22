@@ -53,17 +53,19 @@ server has only its one table, and the client sits there as before.
 | `end` | end the game and show who is up and who is down. Alone with bots it happens at once; with other people it asks them, and happens once everyone agrees |
 | `new` | start a new game: everyone back to the starting chips (same rule; no vote after `end`) |
 | `yes` / `no` | answer a vote to end or restart (one no drops it) |
+| `back` | play again after sitting out (two turns in a row ran out of time) |
 | `leave` | get up from the table: a hand you are in is folded. Your chips are kept for this game: joining again with the same name brings them back. You are back at the list of tables |
 | `?` | help |
 | `q` | quit (your seat is kept for a while, like a dropped connection) |
 
 The first person to sit down is the host, marked `[host]`: only they deal, add bots and
 `kick`. When the host leaves, or is away longer than the server's grace period, the next
-person takes over. Bots are marked on the table: `[rl bot]` for one added with `bot`, `[bot]` for one that
+person takes over. A host who does nothing for a minute between hands is replaced by whoever
+types `s`. Bots are marked on the table: `[rl bot]` for one added with `bot`, `[bot]` for one that
 joined over the network (`thbot`). A player who drops out during a hand shows as
 `away 25s`: their cards wait that long for them to come back. These need a server from
 [Texas_Holdem_1](https://github.com/Bryan438/Texas_Holdem_1) PR #13 or later (bots: #15;
-chat: #23).
+chat: #23; sitting out and a silent host: #32).
 
 If you lose the connection, run the client again with the same name to get your seat and chips back.
 This works because the server gives each player a secret token, which the client saves in

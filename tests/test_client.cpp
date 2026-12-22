@@ -383,3 +383,33 @@ TEST(the_host_closes_a_table_of_their_own){
   st["host"] = 2;
   CHECK(parse_command("close", st).error == "Only the host (Robo) can do that");
 }
+
+TEST(someone_sitting_out_is_shown_and_can_come_back){
+  json st = my_turn_state();
+  st["turn"] = 0;
+  st.erase("actions");
+  st["seats"][1]["idle"] = true;
+  st["seats"][1]["status"] = "idle";
+  std::string screen = render_table(st, {}, "", false);
+  CHECK(screen.find("sits out") != std::string::npos);
+  CHECK(screen.find("Type back to play again") != std::string::npos);
+  CHECK(render_table(my_turn_state(), {}, "", false).find("sitting out") == std::string::npos);
+  CHECK(parse_command("back", st).message == json({{"type", "back"}}));
+}
+
+TEST(a_host_who_does_not_respond_can_be_replaced){
+  json st = alone_with_bots();
+  st["seats"][2]["bot"] = false;
+  st["host"] = 2;
+  st["table"] = {{"id", 3}, {"name", "Friday"}};
+  CHECK(parse_command("s", st).error == "Only the host (Robo) can do that");
+  CHECK(parse_command("bot", st).error == "Only the host (Robo) can do that");
+  st["host_idle"] = true;
+  CHECK(parse_command("s", st).message == json({{"type", "start"}}));
+  CHECK(parse_command("bot", st).message["type"] == "add_bot");
+  CHECK(parse_command("kick Robo", st).message["type"] == "kick");
+  CHECK(parse_command("close", st).error == "Only the host (Robo) can do that");   // still theirs
+  std::string screen = render_table(st, {}, "", false);
+  CHECK(screen.find("Robo, the host, is not responding") != std::string::npos);
+  CHECK(screen.find("Type s to start the next hand") != std::string::npos);
+}
