@@ -51,6 +51,33 @@ TEST(render_shows_board_pot_seats_and_turn){
   CHECK(screen.find("Your best hand: High card") != std::string::npos);
 }
 
+// "To call" is what you still owe, not the whole bet.
+TEST(to_call_is_what_you_still_have_to_put_in){
+  auto shows = [](const json& st, const std::string& text){
+    return render_table(st, {}, "", false).find(text) != std::string::npos;
+  };
+  json st = my_turn_state();                      // the bet is 20, Bob has 10 in
+  CHECK(shows(st, "To call: 10\n"));
+
+  json before = st;                               // the same before your turn
+  before["turn"] = 0;
+  before.erase("actions");
+  CHECK(shows(before, "To call: 10\n"));
+
+  json small = st;                                // no more than you have
+  small["seats"][1]["stack"] = 7;
+  CHECK(shows(small, "To call: 7\n"));
+
+  json matched = st;
+  matched["seats"][1]["bet"] = 20;
+  CHECK(!shows(matched, "To call"));
+  for(const char* status : {"folded", "allin", "sitting_out"}){
+    json out = st;
+    out["seats"][1]["status"] = status;
+    CHECK(!shows(out, "To call"));
+  }
+}
+
 TEST(parse_command_builds_actions){
   json st = my_turn_state();
   CHECK(parse_command("f", st).message == json({{"type", "action"}, {"action", "fold"}}));

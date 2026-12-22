@@ -90,6 +90,23 @@ std::string chat_line(const json& msg){
   return line;
 }
 
+// What you still have to put in to stay in the hand: the bet less what you
+// already put in this round, at most your stack. 0 when there is nothing to
+// call, or you are not in the hand (folded, all-in, watching).
+static int to_call(const json& state){
+  int you = get_int(state, "you");
+  if(state.value("stage", "waiting") == "waiting" || you < 0 ||
+     !state.contains("seats") || you >= (int)state["seats"].size()){
+    return 0;
+  }
+  const json& me = state["seats"][you];
+  if(me.value("status", "") != "active"){
+    return 0;
+  }
+  int owed = get_int(state, "current_bet", 0) - get_int(me, "bet", 0);
+  return std::max(0, std::min(owed, get_int(me, "stack", 0)));
+}
+
 std::string render_table(const json& state, const std::deque<std::string>& log,
                          const std::string& notice, bool color, const std::deque<std::string>& chat){
   std::ostringstream out;
@@ -130,8 +147,8 @@ std::string render_table(const json& state, const std::deque<std::string>& log,
     out << pad_right(paint("--", DIM, color), 4);
   }
   out << "   Pot: " << paint(std::to_string(get_int(state, "pot", 0)), BOLD, color);
-  if(get_int(state, "current_bet", 0) > 0){
-    out << "   To call: " << get_int(state, "current_bet", 0);
+  if(to_call(state) > 0){
+    out << "   To call: " << to_call(state);
   }
   out << "\n\n";
 
