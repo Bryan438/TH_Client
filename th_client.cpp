@@ -229,7 +229,8 @@ void on_line(const std::string& line){
     reviewing = false;
     std::string by = msg.value("by", std::string(""));
     std::string reason = msg.value("reason", "");
-    notice = reason == "closed" ? (by.empty() ? "That table closed." : by == my_name ? "You closed the table."
+    notice = reason == "replaced" ? "You sat down on another connection: the game goes on there."
+           : reason == "closed" ? (by.empty() ? "That table closed." : by == my_name ? "You closed the table."
                                                                      : by + " closed the table.")
            : reason != "kicked" ? "You left the table."
            : by.empty() ? "The server removed you from the table."
