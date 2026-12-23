@@ -293,6 +293,41 @@ TEST(render_shows_a_player_who_dropped_out_mid_hand){
   CHECK(render_table(st, {}, "", false).find("away 22s") != std::string::npos);
   st["seats"][0].erase("reconnect_in");
   CHECK(render_table(st, {}, "", false).find("offline") != std::string::npos);
+  CHECK(render_table(st, {}, "", false).find("## ##") == std::string::npos);   // folded: nothing in play
+  // Someone else's turn, or they were all-in: their cards are still in play.
+  st["seats"][0]["in_hand"] = true;
+  CHECK(render_table(st, {}, "", false).find("## ##     offline") != std::string::npos);
+  st["seats"][0]["status"] = "left";
+  CHECK(render_table(st, {}, "", false).find("## ##     left") != std::string::npos);
+}
+
+TEST(render_shows_everyone_all_in){
+  json st = my_turn_state();
+  st["turn"] = -1;
+  st["turn_time_left"] = nullptr;
+  st.erase("actions");
+  st["seats"][0]["status"] = "allin";
+  st["seats"][0]["cards"] = json({"Kh", "Kd"});
+  st["seats"][0]["hand"] = "Three of a kind";
+  std::string screen = render_table(st, {}, "", false);
+  CHECK(screen.find("No more betting: the rest of the board is being dealt") != std::string::npos);
+  CHECK(screen.find("Waiting for") == std::string::npos);
+  CHECK(screen.find("K♥  K♦    ALL-IN Three of a kind") != std::string::npos);
+}
+
+// After an all-in for less than a full raise: call or fold, although there
+// are chips left.
+TEST(all_in_only_when_the_rules_allow_it){
+  json st = my_turn_state();
+  st["actions"]["raise"] = nullptr;
+  CHECK(render_table(st, {}, "", false).find("[c]all 10") != std::string::npos);
+  CHECK(render_table(st, {}, "", false).find("[a]ll-in") == std::string::npos);
+  CHECK(parse_command("a", st).message.is_null());
+  CHECK(parse_command("a", st).error == "You can't raise, only call or fold");
+  // Calling takes everything: that is all-in.
+  st["actions"]["call"] = 190;
+  CHECK(render_table(st, {}, "", false).find("[a]ll-in") != std::string::npos);
+  CHECK(parse_command("a", st).message == json({{"type", "action"}, {"action", "call"}}));
 }
 
 TEST(hand_summary_shows_a_returned_bet){

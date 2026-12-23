@@ -62,8 +62,10 @@ The first person to sit down is the host, marked `[host]`: only they deal, add b
 `kick`. When the host leaves, or is away longer than the server's grace period, the next
 person takes over. A host who does nothing for a minute between hands is replaced by whoever
 types `s`. Bots are marked on the table: `[rl bot]` for one added with `bot`, `[bot]` for one that
-joined over the network (`thbot`). A player who drops out during a hand shows as
-`away 25s`: their cards wait that long for them to come back. These need a server from
+joined over the network (`thbot`). A player who drops out during a hand is `offline` and keeps
+their cards; once it is their turn, `away 25s` counts how long the others still wait for them.
+When nobody can bet any more, the hands are shown and the rest of the board is dealt a street
+at a time. These need a server from
 [Texas_Holdem_1](https://github.com/Bryan438/Texas_Holdem_1) PR #13 or later (bots: #15;
 chat: #23; sitting out and a silent host: #32).
 
