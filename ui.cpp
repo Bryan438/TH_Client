@@ -107,6 +107,16 @@ static int to_call(const json& state){
   return std::max(0, std::min(owed, get_int(me, "stack", 0)));
 }
 
+// On your turn: by raising, or because calling takes all you have. After an
+// all-in for less than a full raise you may have more than that, and still
+// only call or fold.
+static bool can_go_all_in(const json& state){
+  const json& a = state["actions"];
+  int you = get_int(state, "you");
+  int stack = you >= 0 && you < (int)state["seats"].size() ? get_int(state["seats"][you], "stack", 0) : 0;
+  return (a.contains("raise") && a["raise"].is_object()) || a.value("call", 0) >= std::max(1, stack);
+}
+
 std::string render_table(const json& state, const std::deque<std::string>& log,
                          const std::string& notice, bool color, const std::deque<std::string>& chat){
   std::ostringstream out;
@@ -160,6 +170,7 @@ std::string render_table(const json& state, const std::deque<std::string>& log,
       int i = s["seat"].get<int>();
       std::string status = s.value("status", "");
       std::string name = s["name"].get<std::string>();
+      bool in_hand = s.value("in_hand", false);   // gone, but their cards are still in play
 
       std::string tags;
       if(!waiting || dealer == i){
@@ -181,7 +192,7 @@ std::string render_table(const json& state, const std::deque<std::string>& log,
           cards += pad_right(card_text(c.get<std::string>(), color), 4);
         }
       }
-      else if(status == "active" || status == "allin"){
+      else if(status == "active" || status == "allin" || in_hand){
         cards = paint("## ##", DIM, color);
       }
 
@@ -191,10 +202,11 @@ std::string render_table(const json& state, const std::deque<std::string>& log,
       else if(status == "sitting_out") status_text = "next hand";
       else if(status == "idle") status_text = "sits out";
       else if(status == "disconnected" && s.contains("reconnect_in") && s["reconnect_in"].is_number_integer()){
-        // Dropped out mid-hand: the cards wait this long for them.
+        // Their turn, and the connection is lost: everyone waits this long for them.
         status_text = paint("away " + std::to_string(s["reconnect_in"].get<int>()) + "s", YELLOW, color);
       }
-      else if(status == "disconnected") status_text = "offline";
+      else if(status == "disconnected") status_text = in_hand ? paint("offline", YELLOW, color) : "offline";
+      else if(status == "left" && in_hand) status_text = paint("left", YELLOW, color);
       else if(status == "busted") status_text = "busted";
       if(s.contains("hand") && s["hand"].is_string()){
         status_text += (status_text.empty() ? "" : " ") + paint(s["hand"].get<std::string>(), GREEN, color);
@@ -204,8 +216,8 @@ std::string render_table(const json& state, const std::deque<std::string>& log,
       std::string line = std::string(i == turn ? " >> " : "    ") + " " +
                          pad_right(who, 30) + pad_right(std::to_string(s.value("stack", 0)), 8) +
                          pad_right(bet > 0 ? std::to_string(bet) : "", 6) + pad_right(cards, 10) + status_text;
-      bool dim = status == "folded" || status == "disconnected" || status == "sitting_out" ||
-                 status == "idle" || status == "busted";
+      bool dim = !in_hand && (status == "folded" || status == "disconnected" || status == "sitting_out" ||
+                              status == "idle" || status == "busted");
       if(i == turn) out << paint(line, BOLD, color) << "\n";
       else if(dim) out << paint(line, DIM, color) << "\n";
       else out << line << "\n";
@@ -315,8 +327,11 @@ std::string render_table(const json& state, const std::deque<std::string>& log,
       opts += "[r <" + std::to_string(a["raise"]["min"].get<int>()) + "-" +
               std::to_string(a["raise"]["max"].get<int>()) + ">] raise to  ";
     }
-    opts += "[a]ll-in";
+    if(can_go_all_in(state)) opts += "[a]ll-in";
     out << paint("  Your turn" + timer + ": ", YELLOW, color) << opts << "\n";
+  }
+  else if(turn < 0){
+    out << "  No more betting: the rest of the board is being dealt\n";
   }
   else{
     out << "  Waiting for " << seat_name(state, turn) << timer << "...\n";
@@ -711,11 +726,11 @@ command_result parse_command(const std::string& line, const json& state){
       r.message = action("raise");
       r.message["amount"] = a["raise"]["max"].get<int>();
     }
-    else if(call_amount > 0){
+    else if(can_go_all_in(state)){
       r.message = action("call");   // calling uses the whole stack
     }
     else{
-      r.message = action("check");
+      r.error = "You can't raise, only call or fold";
     }
   }
   else{
