@@ -45,7 +45,8 @@ server has only its one table, and the client sits there as before.
 | `a` | all-in |
 | `h` | show the last hand street by street (`h` again to go back) |
 | `bot` | the host adds a bot that the server plays (`bot equity 2`: two equity bots; styles rl, equity, rules, calling, random; default one rl bot) |
-| `kick NAME` (or `remove NAME`) | the host sends someone away: a bot, or a person (who folds if in a hand) |
+| `kick NAME` (or `remove NAME`) | the host sends someone away: a bot, or a person (who folds if in a hand). A person cannot sit down at that table again until the host allows it |
+| `allow NAME` | the host lets someone who was removed sit down again; the host sees who that is under the table |
 | `rebuy` | out of chips: buy in again for the starting chips (counted in the results) |
 | `say TEXT` | talk to everyone at the table; the last few lines show under the table, `>` in front |
 | `mute NAME` / `unmute NAME` | the host stops someone's chat reaching the table, or lets it again (marked `[muted]`) |

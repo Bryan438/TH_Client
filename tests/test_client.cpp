@@ -211,6 +211,21 @@ TEST(bot_commands_add_and_remove_bots){
   CHECK(parse_command("rebuy", st).message == json({{"type", "rebuy"}}));
 }
 
+TEST(the_host_lets_someone_back_whom_they_removed){
+  json st = alone_with_bots();
+  st["host"] = 0;
+  CHECK(parse_command("allow Zoe", st).error == "Nobody has been removed from this table");
+  CHECK(render_table(st, {}, "", false).find("Removed:") == std::string::npos);
+  st["removed"] = {"Zoe", "Old Tom"};
+  CHECK(parse_command("allow old tom", st).message == json({{"type", "unkick"}, {"name", "Old Tom"}}));
+  CHECK(parse_command("unkick Zoe", st).message == json({{"type", "unkick"}, {"name", "Zoe"}}));
+  CHECK(parse_command("allow", st).error == "Allow whom? Removed: Zoe, Old Tom");
+  CHECK(parse_command("allow Ann", st).error == "\"Ann\" was not removed. Removed: Zoe, Old Tom");
+  CHECK(render_table(st, {}, "", false).find("Removed: Zoe, Old Tom. allow NAME = let them sit down again") != std::string::npos);
+  st["host"] = 2;
+  CHECK(parse_command("allow Zoe", st).error == "Only the host (Robo) can do that");
+}
+
 TEST(only_the_host_deals_adds_bots_and_kicks){
   json st = alone_with_bots();
   st["host"] = 0;

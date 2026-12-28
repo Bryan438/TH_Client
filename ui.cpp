@@ -80,6 +80,15 @@ static std::string seat_name(const json& state, int seat){
   return state["seats"][seat]["name"].get<std::string>();
 }
 
+// Whom the host has sent away and not let back yet: "Ann, Bob". The server tells only the host.
+static std::string removed_names(const json& state){
+  std::string names;
+  if(state.contains("removed") && state["removed"].is_array()){
+    for(const json& n : state["removed"]) names += (names.empty() ? "" : ", ") + n.get<std::string>();
+  }
+  return names;
+}
+
 std::string chat_line(const json& msg){
   std::string text = msg.contains("text") && msg["text"].is_string() ? msg["text"].get<std::string>() : "";
   std::string name = msg.contains("name") && msg["name"].is_string() ? msg["name"].get<std::string>() : "?";
@@ -359,6 +368,12 @@ std::string render_table(const json& state, const std::deque<std::string>& log,
     out << paint("  Only bots with you: end = end the game and see results, new = start over", DIM, color) << "\n";
   }
 
+  // Only the host is told whom they (or the host before them) sent away.
+  std::string removed = removed_names(state);
+  if(!removed.empty()){
+    out << paint("  Removed: " + removed + ". allow NAME = let them sit down again", DIM, color) << "\n";
+  }
+
   if(!notice.empty()){
     out << paint("  " + notice, RED, color) << "\n";
   }
@@ -369,9 +384,10 @@ std::string help_text(){
   return "Commands: s = start hand, f = fold, k = check, c = call, "
          "r 20 = raise to 20, a = all-in, h = last hand, "
          "bot [style] [count] = add bots (rl, equity, rules, calling, random), "
-         "kick NAME = remove someone from the table, rebuy = buy in again when out of chips, "
+         "kick NAME = remove someone from the table, allow NAME = let them sit down again, "
+         "rebuy = buy in again when out of chips, "
          "say TEXT = talk to the table, mute NAME / unmute NAME = stop or allow someone's chat, "
-         "close = close the table (dealing, bots, kick, mute and close are for the host), "
+         "close = close the table (dealing, bots, kick, allow, mute and close are for the host), "
          "back = play again after sitting out, "
          "end = end the game, new = new game (with other people at the table, everyone "
          "has to agree: yes / no), leave = get up from the table, q = quit (your seat is "
@@ -603,6 +619,23 @@ command_result parse_command(const std::string& line, const json& state){
     else{
       r.message = {{"type", "mute"}, {"seat", s.value("seat", -1)}, {"muted", word == "mute"}};
     }
+    return r;
+  }
+  if(word == "allow" || word == "unkick"){
+    std::string name = rest(), removed = removed_names(state);
+    if(!not_host.empty()){
+      r.error = not_host;
+      return r;
+    }
+    if(!name.empty() && !removed.empty()){
+      for(const json& n : state["removed"]){
+        if(lower(n.get<std::string>()) != lower(name)) continue;
+        r.message = {{"type", "unkick"}, {"name", n}};
+        return r;
+      }
+    }
+    r.error = removed.empty() ? "Nobody has been removed from this table"
+            : (name.empty() ? "Allow whom?" : "\"" + name + "\" was not removed.") + std::string(" Removed: ") + removed;
     return r;
   }
   if(word == "kick" || word == "remove" || word == "rm"){
